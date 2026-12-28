@@ -315,7 +315,7 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
       <div class="card">
        <div class="card-header"><h3>Kelompok Siswa</h3></div>
        <p class="hint">Isi nomor atau nama kelompok tiap siswa di kelas aktif, lalu klik Simpan Kelompok.</p>
-       <div class="table-container"><table id="tableKelompok"><thead><tr><th class="sortable" data-sort="nama"><div class="th-content">Nama<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="nis"><div class="th-content">NIS<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="kelompok"><div class="th-content">Kelompok<span class="sort-indicator">↕</span></div></th></tr></thead><tbody id="tbodyKelompok"></tbody></table></div>
+       <div class="table-container"><table id="tableKelompok"><thead><tr><th class="col-no sortable" data-sort="no"><div class="th-content">No<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="nama"><div class="th-content">Nama<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="nis"><div class="th-content">NIS<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="kelompok"><div class="th-content">Kelompok<span class="sort-indicator">↕</span></div></th></tr></thead><tbody id="tbodyKelompok"></tbody></table></div>
        <div class="card-footer"><button type="button" class="btn" id="btnSimpanKelompok">Simpan Kelompok</button><p id="kelompokStatus" class="status-text"></p></div>
       </div>
      </section>
@@ -723,7 +723,7 @@ const siswaCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "siswa
 const pertemuanCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "pertemuan");
 const nilaiCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "nilai");
 const catatanCol = (kelasId, siswaId) => collection(db, ...base(), "kelas", kelasId, "siswa", siswaId, "catatan");
-const materiCol = () => collection(db, ...base(), "materi");
+const materiCol = () => collection(db, "users", uid, "materi");
 
 async function muatKelas() {
   showLoading(true);
@@ -2078,8 +2078,8 @@ function renderKelompok() {
   const isian = {};
   tbody.querySelectorAll("input").forEach((i) => { isian[i.dataset.id] = i.value; });
   const { key, asc } = sortState.tableKelompok;
-  const list = sortDataArray(siswaCache, key, asc);
-  tbody.innerHTML = list.length ? list.map((s) => `<tr><td>${esc(s.nama)}</td><td>${esc(s.nis || "-")}</td><td><input type="text" data-id="${s.id}"></td></tr>`).join("") : '<tr><td colspan="3" class="empty-row">Belum ada siswa di kelas aktif.</td></tr>';
+  const list = sortDataArray(siswaCache.map((s, i) => ({ ...s, no: i + 1 })), key, asc);
+  tbody.innerHTML = list.length ? list.map((s) => `<tr><td class="col-no">${s.no}</td><td>${esc(s.nama)}</td><td>${esc(s.nis || "-")}</td><td><input type="text" data-id="${s.id}"></td></tr>`).join("") : '<tr><td colspan="4" class="empty-row">Belum ada siswa di kelas aktif.</td></tr>';
   tbody.querySelectorAll("input").forEach((i) => { i.value = isian[i.dataset.id] ?? siswaCache.find((s) => s.id === i.dataset.id)?.kelompok ?? ""; });
 }
 el("btnSimpanKelompok").addEventListener("click", async () => {
