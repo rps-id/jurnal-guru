@@ -207,6 +207,10 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
       <svg class="menu-icon"><use href="#icon-users"/></svg>
       Kelas &amp; Siswa
      </button>
+     <button type="button" class="sidebar-btn" data-page="page-kelompok">
+      <svg class="menu-icon"><use href="#icon-tag"/></svg>
+      Kelompok
+     </button>
      <button type="button" class="sidebar-btn" data-page="page-absensi">
       <svg class="menu-icon"><use href="#icon-check"/></svg>
       Absensi
@@ -235,6 +239,8 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
     </aside>
     <main class="content">
      <div class="kelas-aktif-bar">
+      <label for="arsipSelect">Arsip</label> <select id="arsipSelect"></select>
+      <button type="button" class="btn btn-sm" id="btnTambahArsip">+ Arsip</button>
       <label for="kelasAktifSelect">Kelas Aktif</label> <select id="kelasAktifSelect"><option value="">-- Pilih kelas --</option></select>
      </div>
 
@@ -302,6 +308,15 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
          <tbody id="tbodySiswa"><tr><td colspan="4" class="empty-row">Pilih kelas terlebih dahulu.</td></tr></tbody>
         </table>
        </div>
+      </div>
+     </section>
+
+     <section id="page-kelompok" class="page-panel">
+      <div class="card">
+       <div class="card-header"><h3>Kelompok Siswa</h3></div>
+       <p class="hint">Isi nomor atau nama kelompok tiap siswa di kelas aktif, lalu klik Simpan Kelompok.</p>
+       <div class="table-container"><table id="tableKelompok"><thead><tr><th class="sortable" data-sort="nama"><div class="th-content">Nama<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="nis"><div class="th-content">NIS<span class="sort-indicator">↕</span></div></th><th class="sortable" data-sort="kelompok"><div class="th-content">Kelompok<span class="sort-indicator">↕</span></div></th></tr></thead><tbody id="tbodyKelompok"></tbody></table></div>
+       <div class="card-footer"><button type="button" class="btn" id="btnSimpanKelompok">Simpan Kelompok</button><p id="kelompokStatus" class="status-text"></p></div>
       </div>
      </section>
 
@@ -395,6 +410,7 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
            <th class="col-no sortable" data-sort="no"><div class="th-content"><svg class="th-icon"><use href="#icon-hashtag"/></svg>No<span class="sort-indicator">↕</span></div></th>
            <th class="sortable" data-sort="nama"><div class="th-content"><svg class="th-icon"><use href="#icon-user"/></svg>Nama<span class="sort-indicator">↕</span></div></th>
            <th class="sortable" data-sort="nis"><div class="th-content"><svg class="th-icon"><use href="#icon-idcard"/></svg>NIS<span class="sort-indicator">↕</span></div></th>
+           <th class="sortable" data-sort="kelompok"><div class="th-content">Kelompok<span class="sort-indicator">↕</span></div></th>
            <th style="width:120px;"><div class="th-content"><svg class="th-icon"><use href="#icon-star"/></svg>Nilai</div></th>
           </tr>
          </thead>
@@ -512,6 +528,15 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
        <p class="rekap-desc">Unduh rekap gabungan semua kelas dalam satu file Excel - ada sheet ringkasan seluruh kelas, dan satu sheet detail per kelas.</p>
        <button type="button" class="btn btn-primary" id="btnRekapSemua">Unduh Rekap Semua Kelas</button>
       </div>
+      <div class="card">
+       <div class="card-header"><h3>Grafik</h3></div>
+       <div class="form-row">
+        <div class="form-group"><label>Kelas</label><select id="grafikKelas"></select></div>
+        <div class="form-group"><label>Data</label><select id="grafikData"><option value="rataKeseluruhan">Rata-rata semua nilai</option><option value="rataTugas">Rata-rata Tugas</option><option value="rataUH">Rata-rata Ulangan Harian</option><option value="rataUTS">Rata-rata UTS</option><option value="rataUAS">Rata-rata UAS</option><option value="hadir">Kehadiran (%)</option><option value="sakit">Sakit</option><option value="izin">Izin</option><option value="dispen">Dispen</option><option value="alpa">Alpa</option></select></div>
+       </div>
+       <button type="button" class="btn" id="btnGrafik">Tampilkan Grafik</button>
+       <div id="grafikArea" style="margin-top:14px;"></div>
+      </div>
       <p id="rekapStatus" class="status-text"></p>
      </section>
 
@@ -570,6 +595,7 @@ let catatanCache = [];
 
 // State Sort per tabel
 const sortState = {
+  tableKelompok: { key: null, asc: true },
   tableKelas: { key: null, asc: true },
   tableSiswa: { key: null, asc: true },
   tableAbsensi: { key: null, asc: true },
@@ -603,7 +629,8 @@ function sortDataArray(arr, key, asc, getVal) {
     if (typeof valA === "number" && typeof valB === "number") {
       return asc ? valA - valB : valB - valA;
     }
-    return asc ? String(valA).localeCompare(String(valB)) : String(valB).localeCompare(String(valA));
+    const c = String(valA).localeCompare(String(valB), "id", { numeric: true });
+    return asc ? c : -c;
   });
 }
 
@@ -641,6 +668,7 @@ function setupTableSortListeners() {
 
       // Re-render tabel yang bersangkutan
       if (tableId === "tableKelas") renderTabelKelas();
+      if (tableId === "tableKelompok") renderKelompok();
       if (tableId === "tableSiswa") renderTabelSiswa();
       if (tableId === "tableAbsensi") renderTabelAbsensiInput();
       if (tableId === "tableRiwayatAbsensi") renderTabelRiwayatAbsensiHTML();
@@ -669,8 +697,7 @@ onAuthStateChanged(auth, (user) => {
     el("userEmail").textContent = user.email;
     uid = user.uid;
     setupTableSortListeners();
-    muatKelas();
-    muatMateri();
+    muatArsip();
   } else {
     el("loginPage").style.display = "flex";
     el("appPage").style.display = "none";
@@ -687,12 +714,16 @@ document.querySelectorAll(".sidebar-btn[data-page]").forEach((btn) => {
   });
 });
 
-const kelasCol = () => collection(db, "users", uid, "kelas");
-const siswaCol = (kelasId) => collection(db, "users", uid, "kelas", kelasId, "siswa");
-const pertemuanCol = (kelasId) => collection(db, "users", uid, "kelas", kelasId, "pertemuan");
-const nilaiCol = (kelasId) => collection(db, "users", uid, "kelas", kelasId, "nilai");
-const catatanCol = (kelasId, siswaId) => collection(db, "users", uid, "kelas", kelasId, "siswa", siswaId, "catatan");
-const materiCol = () => collection(db, "users", uid, "materi");
+let arsipId = "default";
+let arsipList = [];
+const ARSIP_AWAL = "Semester Ganjil - TP 2026/2027";
+const base = (id = arsipId) => id === "default" ? ["users", uid] : ["users", uid, "arsip", id];
+const kelasCol = () => collection(db, ...base(), "kelas");
+const siswaCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "siswa");
+const pertemuanCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "pertemuan");
+const nilaiCol = (kelasId) => collection(db, ...base(), "kelas", kelasId, "nilai");
+const catatanCol = (kelasId, siswaId) => collection(db, ...base(), "kelas", kelasId, "siswa", siswaId, "catatan");
+const materiCol = () => collection(db, ...base(), "materi");
 
 async function muatKelas() {
   showLoading(true);
@@ -718,6 +749,7 @@ async function muatKelas() {
   activeKelasId = sel.value || null;
 
   renderTabelKelas();
+  isiGrafikKelas();
   await onKelasAktifChange();
 }
 
@@ -769,6 +801,7 @@ async function onKelasAktifChange() {
     renderTabelSiswa();
     renderTabelAbsensiInput();
     renderTabelNilaiInput();
+    renderKelompok();
     renderCatatanSiswaSelect();
     el("tbodyRiwayatAbsensi").innerHTML = '<tr><td colspan="9" class="empty-row">Pilih kelas terlebih dahulu.</td></tr>';
     el("tbodyRiwayatNilai").innerHTML = '<tr><td colspan="6" class="empty-row">Pilih kelas terlebih dahulu.</td></tr>';
@@ -785,6 +818,7 @@ async function onKelasAktifChange() {
   renderTabelSiswa();
   renderTabelAbsensiInput();
   renderTabelNilaiInput();
+  renderKelompok();
   renderCatatanSiswaSelect();
   muatRiwayatAbsensi();
   muatRiwayatNilai();
@@ -812,7 +846,7 @@ function showKelasForm(editId = null) {
     const mapel = el("fKelasMapel").value.trim();
     if (!nama) return;
     showLoading(true);
-    if (editId) await updateDoc(doc(db, "users", uid, "kelas", editId), { nama, mapel });
+    if (editId) await updateDoc(doc(kelasCol(), editId), { nama, mapel });
     else await addDoc(kelasCol(), { nama, mapel, dibuat: new Date().toISOString() });
     showLoading(false);
     closeModal();
@@ -834,7 +868,7 @@ async function hapusKelas(kelasId) {
   for (const p of pertemuanSnap.docs) await deleteDoc(p.ref);
   const nilaiSnap = await getDocs(nilaiCol(kelasId));
   for (const n of nilaiSnap.docs) await deleteDoc(n.ref);
-  await deleteDoc(doc(db, "users", uid, "kelas", kelasId));
+  await deleteDoc(doc(kelasCol(), kelasId));
   showLoading(false);
   if (activeKelasId === kelasId) activeKelasId = null;
   muatKelas();
@@ -877,7 +911,7 @@ function showSiswaForm(editId = null) {
     showLoading(true);
     try {
       if (editId) {
-        await updateDoc(doc(db, "users", uid, "kelas", activeKelasId, "siswa", editId), { nama, nis });
+        await updateDoc(doc(siswaCol(activeKelasId), editId), { nama, nis });
       } else {
         await addDoc(siswaCol(activeKelasId), { nama, nis });
       }
@@ -927,7 +961,7 @@ async function hapusSiswa(siswaId) {
   showLoading(true);
   const catSnap = await getDocs(catatanCol(activeKelasId, siswaId));
   for (const c of catSnap.docs) await deleteDoc(c.ref);
-  await deleteDoc(doc(db, "users", uid, "kelas", activeKelasId, "siswa", siswaId));
+  await deleteDoc(doc(siswaCol(activeKelasId), siswaId));
   showLoading(false);
   onKelasAktifChange();
 }
@@ -1210,7 +1244,7 @@ el("tbodyRiwayatAbsensi").addEventListener("click", async (e) => {
 
 function renderTabelNilaiInput() {
   const tbody = el("tbodyNilaiInput");
-  if (!activeKelasId || siswaCache.length === 0) { tbody.innerHTML = '<tr><td colspan="4" class="empty-row">Pilih kelas dengan siswa terlebih dahulu.</td></tr>'; return; }
+  if (!activeKelasId || siswaCache.length === 0) { tbody.innerHTML = '<tr><td colspan="5" class="empty-row">Pilih kelas dengan siswa terlebih dahulu.</td></tr>'; return; }
 
   const currentNilaiVals = {};
   document.querySelectorAll("#tbodyNilaiInput input[data-nilai-siswa]").forEach((inp) => {
@@ -1230,6 +1264,7 @@ function renderTabelNilaiInput() {
       <td class="col-no">${s.originalNo}</td>
       <td>${esc(s.nama)}</td>
       <td>${esc(s.nis || "-")}</td>
+      <td>${esc(s.kelompok || "-")}</td>
       <td><input type="number" min="0" max="100" data-nilai-siswa="${s.id}" value="${val}" placeholder="-"></td>
     </tr>
   `;
@@ -1968,6 +2003,127 @@ el("btnRekapSemua").addEventListener("click", async () => {
   XLSX.writeFile(wb, "rekap-semua-kelas.xlsx");
   el("rekapStatus").textContent = "Rekap semua kelas berhasil diunduh.";
 });
+
+// ===== ARSIP =====
+async function muatArsip() {
+  const snap = await getDocs(collection(db, "users", uid, "arsip"));
+  arsipList = [{ id: "default", nama: ARSIP_AWAL }, ...snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.dibuat.localeCompare(b.dibuat))];
+  let simpan = null;
+  try { simpan = localStorage.getItem("arsip-" + uid); } catch (e) {}
+  gantiArsip(arsipList.some((a) => a.id === simpan) ? simpan : "default");
+}
+const opsiArsip = () => arsipList.map((a) => `<option value="${a.id}">${esc(a.nama)}</option>`).join("");
+function gantiArsip(id) {
+  arsipId = id;
+  try { localStorage.setItem("arsip-" + uid, id); } catch (e) {}
+  el("arsipSelect").innerHTML = opsiArsip();
+  el("arsipSelect").value = id;
+  activeKelasId = null; materiSelMapel = null; materiSelBab = null;
+  kelasCache = []; siswaCache = []; materiAll = []; catatanCache = []; riwayatAbsensiCache = []; riwayatNilaiCache = []; tempImportSiswa = [];
+  ["tbodyAbsensi", "tbodyNilaiInput", "tbodyKelompok", "grafikArea"].forEach((x) => { el(x).innerHTML = ""; });
+  el("previewSiswaBox").hidden = true;
+  el("absensiMateri").value = "";
+  batalEditNilai();
+  muatKelas();
+  muatMateri();
+}
+el("arsipSelect").addEventListener("change", () => gantiArsip(el("arsipSelect").value));
+el("btnTambahArsip").addEventListener("click", () => {
+  openModal(`<h3>Tambah Arsip</h3><form id="formArsip">
+    <div class="form-group"><label>Nama Arsip</label><input type="text" id="fArsipNama" placeholder="Semester Genap - TP 2026/2027" required></div>
+    <div class="form-group"><label>Isi Data</label><select id="fArsipMode"><option value="salin">Salin kelas dan siswa dari arsip sebelumnya</option><option value="baru">Baru (kosong)</option></select></div>
+    <div class="form-group" id="fArsipAsalGroup"><label>Salin dari</label><select id="fArsipAsal">${opsiArsip()}</select></div>
+    <button type="submit" class="btn" style="width:100%;">Buat Arsip</button></form>`);
+  el("fArsipAsal").value = arsipId;
+  el("fArsipMode").addEventListener("change", () => { el("fArsipAsalGroup").style.display = el("fArsipMode").value === "salin" ? "block" : "none"; });
+  el("formArsip").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const nama = el("fArsipNama").value.trim();
+    if (!nama) return;
+    if (arsipList.some((a) => a.nama.toLowerCase() === nama.toLowerCase())) return alert("Nama arsip sudah dipakai.");
+    const salin = el("fArsipMode").value === "salin";
+    const asal = base(el("fArsipAsal").value);
+    const ref = doc(collection(db, "users", uid, "arsip"));
+    closeModal();
+    showLoading(true);
+    try {
+      if (salin) {
+        const kelas = await getDocs(collection(db, ...asal, "kelas"));
+        for (const k of kelas.docs) {
+          const batch = writeBatch(db);
+          batch.set(doc(db, ...base(ref.id), "kelas", k.id), { nama: k.data().nama, mapel: k.data().mapel || "", dibuat: new Date().toISOString() });
+          await batch.commit();
+          const siswa = (await getDocs(collection(db, ...asal, "kelas", k.id, "siswa"))).docs;
+          for (let i = 0; i < siswa.length; i += 400) {
+            const b = writeBatch(db);
+            siswa.slice(i, i + 400).forEach((x) => b.set(doc(db, ...base(ref.id), "kelas", k.id, "siswa", x.id), { nama: x.data().nama, nis: x.data().nis || "" }));
+            await b.commit();
+          }
+        }
+      }
+      await setDoc(ref, { nama, dibuat: new Date().toISOString() });
+      arsipList.push({ id: ref.id, nama });
+      gantiArsip(ref.id);
+    } catch (err) {
+      console.error(err);
+      showLoading(false);
+      alert("Gagal membuat arsip: " + err.message);
+    }
+  });
+});
+
+// ===== KELOMPOK =====
+function renderKelompok() {
+  const tbody = el("tbodyKelompok");
+  const isian = {};
+  tbody.querySelectorAll("input").forEach((i) => { isian[i.dataset.id] = i.value; });
+  const { key, asc } = sortState.tableKelompok;
+  const list = sortDataArray(siswaCache, key, asc);
+  tbody.innerHTML = list.length ? list.map((s) => `<tr><td>${esc(s.nama)}</td><td>${esc(s.nis || "-")}</td><td><input type="text" data-id="${s.id}"></td></tr>`).join("") : '<tr><td colspan="3" class="empty-row">Belum ada siswa di kelas aktif.</td></tr>';
+  tbody.querySelectorAll("input").forEach((i) => { i.value = isian[i.dataset.id] ?? siswaCache.find((s) => s.id === i.dataset.id)?.kelompok ?? ""; });
+}
+el("btnSimpanKelompok").addEventListener("click", async () => {
+  if (!activeKelasId || !siswaCache.length) return;
+  showLoading(true);
+  const batch = writeBatch(db);
+  el("tbodyKelompok").querySelectorAll("input").forEach((i) => {
+    const s = siswaCache.find((x) => x.id === i.dataset.id);
+    s.kelompok = i.value.trim();
+    batch.update(doc(siswaCol(activeKelasId), s.id), { kelompok: s.kelompok });
+  });
+  await batch.commit();
+  showLoading(false);
+  renderTabelNilaiInput();
+  el("kelompokStatus").textContent = "Kelompok tersimpan.";
+});
+
+// ===== GRAFIK =====
+function isiGrafikKelas() {
+  const v = el("grafikKelas").value;
+  el("grafikKelas").innerHTML = '<option value="">Semua kelas</option>' + kelasCache.map((k) => `<option value="${k.id}">${esc(k.nama)}${k.mapel ? " - " + esc(k.mapel) : ""}</option>`).join("");
+  if (kelasCache.some((k) => k.id === v)) el("grafikKelas").value = v;
+}
+async function tampilGrafik() {
+  const key = el("grafikData").value, id = el("grafikKelas").value, nilai = key.startsWith("rata");
+  const hitung = (rows) => {
+    if (nilai) { const a = rows.map((r) => r[key]).filter((v) => v != null); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+    const jml = (f) => rows.reduce((x, r) => x + r[f], 0);
+    if (key !== "hadir") return jml(key);
+    const total = ["hadir", "sakit", "izin", "dispen", "alpa"].reduce((x, f) => x + jml(f), 0);
+    return total ? (jml("hadir") / total) * 100 : null;
+  };
+  showLoading(true);
+  let data;
+  if (id) data = (await fetchRekapKelas(id)).map((r) => [r.nama, hitung([r])]);
+  else data = await Promise.all(kelasCache.map(async (k) => [k.nama + (k.mapel ? " - " + k.mapel : ""), hitung(await fetchRekapKelas(k.id))]));
+  showLoading(false);
+  const max = nilai || key === "hadir" ? 100 : Math.max(1, ...data.map((d) => d[1] || 0));
+  el("grafikArea").innerHTML = data.length ? data.map(([nama, v]) => `<div style="margin-bottom:8px;font-size:0.8rem;"><div style="display:flex;justify-content:space-between;gap:8px;"><span>${esc(nama)}</span><b>${v == null ? "-" : nilai ? v.toFixed(1) : key === "hadir" ? v.toFixed(1) + "%" : v}</b></div><div style="background:#e2e8f0;border-radius:4px;"><div style="height:10px;border-radius:4px;background:var(--primary);width:${Math.min(100, ((v || 0) / max) * 100)}%;"></div></div></div>`).join("") : '<p class="hint">Belum ada data.</p>';
+}
+el("btnGrafik").addEventListener("click", tampilGrafik);
+el("grafikKelas").addEventListener("change", tampilGrafik);
+el("grafikData").addEventListener("change", tampilGrafik);
+document.querySelector('[data-page="page-rekap"]').addEventListener("click", isiGrafikKelas);
 </script>
  </body>
 </html>
