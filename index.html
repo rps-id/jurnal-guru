@@ -238,9 +238,10 @@ select.status-alpa { background: #fee2e2; color: #991b1b; font-weight: 600; bord
      </button>
     </aside>
     <main class="content">
-     <div class="kelas-aktif-bar">
+     <div class="kelas-aktif-bar" style="flex-wrap:wrap;">
       <label for="arsipSelect">Arsip</label> <select id="arsipSelect"></select>
       <button type="button" class="btn btn-sm" id="btnTambahArsip">+ Arsip</button>
+      <button type="button" class="btn btn-danger btn-sm" id="btnHapusArsip">Hapus Arsip</button>
       <label for="kelasAktifSelect">Kelas Aktif</label> <select id="kelasAktifSelect"><option value="">-- Pilih kelas --</option></select>
      </div>
 
@@ -1943,6 +1944,9 @@ async function fetchRekapKelas(kelasId) {
 
   const avg = (arr) => (arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null);
 
+  const pertemuan = pertemuanSnap.docs.map((d) => d.data()).sort((a, b) => a.tanggal.localeCompare(b.tanggal));
+  const KODE = Object.fromEntries(Object.entries(KODE_KEHADIRAN).map(([k, v]) => [v, k]));
+
   return siswaList.map((s, i) => {
     const ab = absensiRekap[s.id];
     const nl = nilaiRekap[s.id];
@@ -1951,9 +1955,28 @@ async function fetchRekapKelas(kelasId) {
       no: i + 1, nama: s.nama, nis: s.nis || "",
       hadir: ab.hadir, sakit: ab.sakit, izin: ab.izin, dispen: ab.dispen, alpa: ab.alpa,
       rataTugas: avg(nl.tugas), rataUH: avg(nl.ulangan_harian), rataUTS: avg(nl.uts), rataUAS: avg(nl.uas),
-      rataKeseluruhan: avg(semua)
+      rataKeseluruhan: avg(semua),
+      harian: pertemuan.map((p) => ({ tanggal: p.tanggal, materi: p.materi || "", kode: KODE[p.absensi?.[s.id]] || "-" }))
     };
   });
+}
+
+function sheetKehadiran(rows) {
+  const tgl = rows[0]?.harian || [];
+  return XLSX.utils.aoa_to_sheet([
+    ["No", "Nama", "NIS", ...tgl.map((p) => p.tanggal)],
+    ["", "Materi", "", ...tgl.map((p) => p.materi)],
+    ...rows.map((r) => [r.no, r.nama, r.nis, ...r.harian.map((p) => p.kode)]),
+    [],
+    ["", "H=Hadir, S=Sakit, I=Izin, D=Dispen, A=Alpa"]
+  ]);
+}
+
+function tambahSheet(wb, ws, nama) {
+  const bersih = nama.replace(/[\\/?*[\]:]/g, "").substring(0, 31) || "Kelas";
+  let hasil = bersih, n = 2;
+  while (wb.SheetNames.some((x) => x.toLowerCase() === hasil.toLowerCase())) hasil = bersih.substring(0, 27) + " " + n++;
+  XLSX.utils.book_append_sheet(wb, ws, hasil);
 }
 
 function fmt(v) { return v == null ? "-" : v.toFixed(1); }
@@ -1978,6 +2001,7 @@ el("btnRekapKelas").addEventListener("click", async () => {
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.aoa_to_sheet(rowsToAoa(rows, false));
   XLSX.utils.book_append_sheet(wb, ws, "Rekap");
+  tambahSheet(wb, sheetKehadiran(rows), "Kehadiran per Tanggal");
   XLSX.writeFile(wb, `rekap-${kelas.nama}.xlsx`);
   el("rekapStatus").textContent = `Rekap kelas ${kelas.nama} berhasil diunduh.`;
 });
@@ -1990,9 +2014,8 @@ el("btnRekapSemua").addEventListener("click", async () => {
   for (const k of kelasCache) {
     const rows = await fetchRekapKelas(k.id);
     rows.forEach((r) => combined.push({ ...r, kelasNama: k.nama }));
-    const sheetName = k.nama.replace(/[\\/?*[\]:]/g, "").substring(0, 31) || "Kelas";
-    const ws = XLSX.utils.aoa_to_sheet(rowsToAoa(rows, false));
-    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    tambahSheet(wb, XLSX.utils.aoa_to_sheet(rowsToAoa(rows, false)), k.nama);
+    tambahSheet(wb, sheetKehadiran(rows), "Hadir " + k.nama);
   }
   const ringkasan = combined.map((r, i) => ({ ...r, no: i + 1 }));
   const wsRingkasan = XLSX.utils.aoa_to_sheet(rowsToAoa(ringkasan, true));
@@ -2007,10 +2030,11 @@ el("btnRekapSemua").addEventListener("click", async () => {
 // ===== ARSIP =====
 async function muatArsip() {
   const snap = await getDocs(collection(db, "users", uid, "arsip"));
-  arsipList = [{ id: "default", nama: ARSIP_AWAL }, ...snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.dibuat.localeCompare(b.dibuat))];
+  arsipList = snap.docs.filter((d) => d.id !== "default").map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => a.dibuat.localeCompare(b.dibuat));
+  if (!snap.docs.some((d) => d.id === "default" && d.data().dihapus)) arsipList.unshift({ id: "default", nama: ARSIP_AWAL });
   let simpan = null;
   try { simpan = localStorage.getItem("arsip-" + uid); } catch (e) {}
-  gantiArsip(arsipList.some((a) => a.id === simpan) ? simpan : "default");
+  gantiArsip(arsipList.some((a) => a.id === simpan) ? simpan : arsipList[0]?.id || "default");
 }
 const opsiArsip = () => arsipList.map((a) => `<option value="${a.id}">${esc(a.nama)}</option>`).join("");
 function gantiArsip(id) {
@@ -2018,6 +2042,7 @@ function gantiArsip(id) {
   try { localStorage.setItem("arsip-" + uid, id); } catch (e) {}
   el("arsipSelect").innerHTML = opsiArsip();
   el("arsipSelect").value = id;
+  el("btnHapusArsip").hidden = arsipList.length < 2;
   activeKelasId = null; materiSelMapel = null; materiSelBab = null;
   kelasCache = []; siswaCache = []; materiAll = []; catatanCache = []; riwayatAbsensiCache = []; riwayatNilaiCache = []; tempImportSiswa = [];
   ["tbodyAbsensi", "tbodyNilaiInput", "tbodyKelompok", "grafikArea"].forEach((x) => { el(x).innerHTML = ""; });
@@ -2070,6 +2095,31 @@ el("btnTambahArsip").addEventListener("click", () => {
       alert("Gagal membuat arsip: " + err.message);
     }
   });
+});
+
+el("btnHapusArsip").addEventListener("click", async () => {
+  const arsip = arsipList.find((a) => a.id === arsipId);
+  if (!arsip || arsipList.length < 2) return;
+  if (!confirm(`Yakin ingin menghapus arsip "${arsip.nama}"? Semua kelas, siswa, absensi, nilai, dan catatan di arsip ini akan terhapus permanen. Materi tidak ikut terhapus.`)) return;
+  showLoading(true);
+  try {
+    const hapusIsi = async (col) => { for (const d of (await getDocs(col)).docs) await deleteDoc(d.ref); };
+    for (const k of (await getDocs(kelasCol())).docs) {
+      for (const x of (await getDocs(siswaCol(k.id))).docs) { await hapusIsi(catatanCol(k.id, x.id)); await deleteDoc(x.ref); }
+      await hapusIsi(pertemuanCol(k.id));
+      await hapusIsi(nilaiCol(k.id));
+      await deleteDoc(k.ref);
+    }
+    const tanda = doc(db, "users", uid, "arsip", arsip.id);
+    if (arsip.id === "default") await setDoc(tanda, { dihapus: true });
+    else await deleteDoc(tanda);
+    arsipList = arsipList.filter((a) => a.id !== arsip.id);
+    gantiArsip(arsipList[0].id);
+  } catch (err) {
+    console.error(err);
+    showLoading(false);
+    alert("Gagal menghapus arsip: " + err.message);
+  }
 });
 
 // ===== KELOMPOK =====
