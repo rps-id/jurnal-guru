@@ -1572,7 +1572,7 @@ async function muatMateri() {
   showLoading(true);
   const snap = await getDocs(query(materiCol(), orderBy("mapel")));
   showLoading(false);
-  materiAll = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  materiAll = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.dibuat || "").localeCompare(b.dibuat || ""));
   updateMateriDatalists();
   renderMateriLibrary();
 }
@@ -1625,6 +1625,8 @@ function renderMateriLibrary() {
   breadcrumb.innerHTML = `<button type="button" data-breadcrumb="root">Semua Mapel</button><span class="sep">/</span><button type="button" data-breadcrumb="mapel">${esc(materiSelMapel)}</button><span class="sep">/</span><strong>${esc(materiSelBab)}</strong>`;
   let items = materiAll.filter((m) => m.mapel === materiSelMapel && (m.bab || "(Tanpa Bab)") === materiSelBab);
 
+  items = items.map((m, i) => ({ ...m, no: i + 1 }));
+
   const { key, asc } = sortState.tableMateri;
   if (key) {
     items = sortDataArray(items, key, asc, (item, k) => {
@@ -1642,6 +1644,7 @@ function renderMateriLibrary() {
       <table id="tableMateri">
         <thead>
           <tr>
+            <th class="col-no sortable" data-sort="no"><div class="th-content">No<span class="sort-indicator">${key === 'no' ? (asc ? ' ↑' : ' ↓') : ' ↕'}</span></div></th>
             <th class="sortable" data-sort="judul"><div class="th-content"><svg class="th-icon"><use href="#icon-file"/></svg>Judul<span class="sort-indicator">${key === 'judul' ? (asc ? ' ↑' : ' ↓') : ' ↕'}</span></div></th>
             <th class="sortable" data-sort="tipe"><div class="th-content"><svg class="th-icon"><use href="#icon-tag"/></svg>Tipe<span class="sort-indicator">${key === 'tipe' ? (asc ? ' ↑' : ' ↓') : ' ↕'}</span></div></th>
             <th><div class="th-content"><svg class="th-icon"><use href="#icon-cog"/></svg>Aksi</div></th>
@@ -1654,6 +1657,7 @@ function renderMateriLibrary() {
             const tipeLabel = isLink ? "Link" : (isPdf ? "PDF" : "PPT");
             return `
             <tr>
+              <td class="col-no">${m.no}</td>
               <td>${esc(m.judul)}</td>
               <td><span class="status-badge muted">${tipeLabel}</span></td>
               <td>
